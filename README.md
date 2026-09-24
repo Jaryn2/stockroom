@@ -6,6 +6,8 @@ Java order picking, stock counts, and manager approvals.
 
 [Project page and walkthrough](https://jaryn2.github.io/projects/stockroom/) · [Code guide](GUIDE.md) · [Learning guide](docs/LEARNING.md)
 
+![Stockroom local screenshot](docs/screenshots/stockroom-orders.png)
+
 ## Run it
 
 Install Python 3.12 or newer and Docker with Compose. Run these commands from this repo's root:
