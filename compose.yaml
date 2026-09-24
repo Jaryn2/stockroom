@@ -1,0 +1,27 @@
+name: stockroom
+services:
+  db:
+    image: postgres:17-bookworm
+    environment:
+      POSTGRES_USER: portfolio
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Run python scripts/setup.py first}
+      POSTGRES_DB: stockroom
+    volumes: [data:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U portfolio']
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  app:
+    build: .
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/stockroom
+      DB_USER: portfolio
+      DB_PASSWORD: ${DB_PASSWORD}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:?Run python scripts/setup.py first}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports: ['127.0.0.1:5401:8080']
+volumes:
+  data:
