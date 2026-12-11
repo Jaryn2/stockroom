@@ -4,11 +4,13 @@ Java order picking, stock counts, and manager approvals.
 
 [![Build and test](https://github.com/Jaryn2/stockroom/actions/workflows/check.yml/badge.svg)](https://github.com/Jaryn2/stockroom/actions/workflows/check.yml)
 
+[Try Stockroom in your browser without an account](https://jaryn2.github.io/projects/stockroom/demo/)
+
 [Project page and walkthrough](https://jaryn2.github.io/projects/stockroom/) · [Code guide](GUIDE.md) · [Learning guide](docs/LEARNING.md)
 
 ![Stockroom local screenshot](docs/screenshots/stockroom-orders.png)
 
-## Run it
+## Run the local app
 
 Install Python 3.12 or newer and Docker with Compose. Run these commands from this repo's root:
 
@@ -17,7 +19,9 @@ python scripts/setup.py
 docker compose up --build -d
 ```
 
-Open http://127.0.0.1:5401. Sign in as `worker` or `manager`, using the `DEMO_PASSWORD` in your new `.env` file. The setup script makes random local passwords. It keeps existing settings when run again.
+Open http://127.0.0.1:5401. It opens with sample orders and stock. Use **View as** to switch between worker and manager. Your changes stay in your browser.
+
++To use the Java service and PostgreSQL database, choose **Use the local database**. Sign in as `worker` or `manager` with the `DEMO_PASSWORD` in your `.env` file. The setup script creates random passwords and keeps existing settings when run again.
 
 Four fictional products are added at startup. Create an order to try picking, shortages, and loading.
 
@@ -50,7 +54,7 @@ The Docker build runs TypeScript checks and builds the React frontend. It also c
 
 ## Scope
 
-This is a personal learning project with sample data. The app runs locally; the public project page is a walkthrough. It is not a production service or software used by a former employer.
+This is a personal learning project with sample data. The app runs locally; the public project page links to a browser demo and walkthrough. It is not a production service or software used by a former employer.
 
 The accounts are fixed demo roles. There is no registration, barcode hardware, or shipping integration.
 

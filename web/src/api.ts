@@ -1,7 +1,12 @@
+import { demoRequest, resetDemo } from './demo';
+export { resetDemo };
+export const isPortfolioBuild = import.meta.env.VITE_PORTFOLIO_DEMO === 'true';
+export const isDemo = isPortfolioBuild || new URLSearchParams(window.location.search).get('workspace') !== 'account';
 export type Session = {user: string; csrf: string; manager?: boolean};
 let csrf = '';
 export function setCsrf(value: string) { csrf = value; }
 export async function api<T>(path: string, body?: unknown): Promise<T> {
+  if (isDemo) return await demoRequest(path, body) as T;
   const response = await fetch('/api' + path, {
     method: body === undefined ? 'GET' : 'POST',
     credentials: 'same-origin',
