@@ -63,6 +63,35 @@ def test_writes_need_csrf(app, user, path, payload):
         del c.headers['X-CSRF-TOKEN']
         assert c.post(path, json=payload).status_code == 403
 
+def test_mixed_order_only_decrements_available_stock_once(worker):
+    first, second = product(7), product(1)
+    lines = [{"sku": second, "quantity": 4}, {"sku": first, "quantity": 2}]
+    payload = {"customer": "Two aisles", "items": lines, "key": str(uuid.uuid4())}
+    order = worker.post("/api/orders", json=payload).raise_for_status().json()
+    assert [r["sku"] for r in order["items"]] == sorted([first, second])
+    path = f"/api/orders/{order['id']}/pick"
+    for version in (0, 1):
+        move = {"version": version, "key": str(uuid.uuid4())}
+        picked = worker.post(path, json=move).raise_for_status().json()
+        assert picked["status"] == "shortage"
+        assert {r["sku"]: r["picked"] for r in picked["items"]} == {first: 2, second: 1}
+        assert worker.post(path, json=move).json() == picked
+    with database("stockroom") as db:
+        quantities = db.execute("SELECT sku,on_hand,version FROM products WHERE sku IN (%s,%s)",
+                                (first, second)).fetchall()
+        assert {sku: (count, version) for sku, count, version in quantities} == {first: (5, 1), second: (0, 1)}
+
+
+def test_unrecognized_sku_does_not_create_an_order(worker):
+    key = str(uuid.uuid4())
+    lines = [{"sku": product(), "quantity": 1}, {"sku": "x-" + key, "quantity": 1}]
+    result = worker.post("/api/orders", json={"customer": key, "key": key, "items": lines})
+    assert result.status_code == 400
+    assert lines[1]["sku"] in result.json()["detail"]
+    with database("stockroom") as db:
+        assert not db.execute("SELECT id FROM orders WHERE customer=%s", (key,)).fetchone()
+
+
 def test_stock_shortage_then_approval_then_loading(worker):
     sku = product(2)
     order = create_order(worker, sku, 4)

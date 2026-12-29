@@ -22,7 +22,7 @@ public class Api {
     public record Adjustment(@NotBlank String sku, @Min(-10000) @Max(10000) int delta, @NotBlank @Size(max=300) String reason) {}
     public record Review(boolean approve) {}
 
-    @GetMapping("/health") Map<String, String> health() { stock.products(); return Map.of("status", "ok"); }
+    @GetMapping("/health") Map<String, String> health() { stock.checkInventory(); return Map.of("status", "ok"); }
     @GetMapping("/session") Map<String, Object> session(Authentication auth, CsrfToken csrf) {
         return Map.of("user", auth == null ? "" : auth.getName(), "csrf", csrf.getToken(),
             "manager", auth != null && auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_MANAGER")));

@@ -12,13 +12,31 @@ public class StockService {
     private final JdbcTemplate db;
     public StockService(JdbcTemplate db) { this.db = db; }
 
+    public void checkInventory() {
+        // Check read access even when the inventory is empty.
+        db.queryForObject("SELECT EXISTS (SELECT 1 FROM products)", Boolean.class);
+    }
+
     public List<Map<String, Object>> products() {
         return db.queryForList("SELECT * FROM products ORDER BY aisle");
     }
 
     public List<Map<String, Object>> orders() {
         var rows = db.queryForList("SELECT * FROM orders ORDER BY id DESC LIMIT 100");
-        rows.forEach(row -> row.put("items", items(((Number) row.get("id")).longValue())));
+        if (rows.isEmpty()) return rows;
+        // Use the IDs from this page, even if new orders arrive between reads.
+        var byOrder = new HashMap<Long, List<Map<String, Object>>>();
+        for (var row : rows) {
+            var lines = new ArrayList<Map<String, Object>>();
+            byOrder.put(((Number) row.get("id")).longValue(), lines);
+            row.put("items", lines);
+        }
+        var slots = String.join(",", Collections.nCopies(rows.size(), "?"));
+        var lines = db.queryForList(
+            "SELECT i.*, p.name, p.aisle, p.on_hand FROM order_items i JOIN products p USING(sku) " +
+            "WHERE i.order_id IN (" + slots + ") ORDER BY i.order_id, i.sku", byOrder.keySet().toArray());
+        for (var line : lines)
+            byOrder.get(((Number) line.get("order_id")).longValue()).add(line);
         return rows;
     }
 
@@ -30,7 +48,7 @@ public class StockService {
         var rows = db.queryForList("SELECT * FROM orders WHERE id=?" + (lock ? " FOR UPDATE" : ""), id);
         if (rows.isEmpty()) throw new ResponseStatusException(NOT_FOUND, "Order was not found.");
         var row = rows.getFirst();
-        row.put("items", items(id));
+        if (!lock) row.put("items", items(id));
         return row;
     }
 
@@ -53,18 +71,32 @@ public class StockService {
         String fingerprint = actor + ":create:" + request.customer() + ":" + request.items();
         Long existing = previous(request.key(), fingerprint);
         if (existing != null) return order(existing, false);
-        if (request.items().stream().map(Api.Line::sku).distinct().count() != request.items().size())
+        var skus = request.items().stream().map(Api.Line::sku).toList();
+        if (new HashSet<>(skus).size() != skus.size())
             throw new ResponseStatusException(BAD_REQUEST, "Use one line per product.");
-        for (var line : request.items()) {
-            if (db.queryForObject("SELECT count(*) FROM products WHERE sku=?", Integer.class, line.sku()) == 0)
-                throw new ResponseStatusException(BAD_REQUEST, "Unknown product: " + line.sku());
+        // Validate the entire order in one read, retaining the first unknown SKU.
+        var slots = String.join(",", Collections.nCopies(skus.size(), "?"));
+        var known = new HashSet<>(db.queryForList(
+            "SELECT sku FROM products WHERE sku IN (" + slots + ")", String.class, skus.toArray()));
+        for (String sku : skus) {
+            if (!known.contains(sku))
+                throw new ResponseStatusException(BAD_REQUEST, "Unknown product: " + sku);
         }
-        long id = db.queryForObject("INSERT INTO orders(customer) VALUES (?) RETURNING id", Long.class, request.customer().trim());
-        for (var line : request.items())
-            db.update("INSERT INTO order_items(order_id, sku, quantity) VALUES (?, ?, ?)", id, line.sku(), line.quantity());
+        var created = db.queryForMap("INSERT INTO orders(customer) VALUES (?) RETURNING *", request.customer().trim());
+        long id = ((Number) created.get("id")).longValue();
+        // The API allows at most 30 lines. Bind their values in one INSERT.
+        var values = String.join(",", Collections.nCopies(skus.size(), "(?, ?, ?)"));
+        var params = new ArrayList<Object>(skus.size() * 3);
+        for (var line : request.items()) {
+            params.add(id);
+            params.add(line.sku());
+            params.add(line.quantity());
+        }
+        db.update("INSERT INTO order_items(order_id, sku, quantity) VALUES " + values, params.toArray());
         db.update("INSERT INTO request_keys VALUES (?, ?, ?)", request.key(), fingerprint, id);
         audit(actor, "Order created", "Order #" + id + " for " + request.customer());
-        return order(id, false);
+        created.put("items", items(id));
+        return created;
     }
 
     @Transactional
@@ -84,23 +116,33 @@ public class StockService {
                 throw new ResponseStatusException(CONFLICT, "This order has already been picked.");
             boolean shortage = false;
             // Lock products in SKU order so two pickers cannot take the same boxes.
-            for (var line : items(id)) {
-                String sku = (String) line.get("sku");
-                int available = db.queryForObject("SELECT on_hand FROM products WHERE sku=? FOR UPDATE", Integer.class, sku);
-                int remaining = ((Number) line.get("quantity")).intValue() - ((Number) line.get("picked")).intValue();
-                int taken = Math.min(remaining, available);
+            var lines = db.queryForList("""
+                SELECT i.sku, i.quantity - i.picked AS remaining, p.on_hand
+                FROM order_items i JOIN products p USING(sku)
+                WHERE i.order_id=? ORDER BY i.sku FOR UPDATE OF p
+                """, id);
+            var products = new ArrayList<Object[]>();
+            var picks = new ArrayList<Object[]>();
+            for (var line : lines) {
+                int remaining = (Integer) line.get("remaining");
+                int taken = Math.min(remaining, (Integer) line.get("on_hand"));
                 if (taken > 0) {
-                    db.update("UPDATE products SET on_hand=on_hand-?, version=version+1 WHERE sku=?", taken, sku);
-                    db.update("UPDATE order_items SET picked=picked+? WHERE order_id=? AND sku=?", taken, id, sku);
+                    products.add(new Object[]{taken, line.get("sku")});
+                    picks.add(new Object[]{taken, id, line.get("sku")});
                 }
                 shortage |= taken < remaining;
             }
+            if (!picks.isEmpty()) {
+                db.batchUpdate("UPDATE products SET on_hand=on_hand-?, version=version+1 WHERE sku=?", products);
+                db.batchUpdate("UPDATE order_items SET picked=picked+? WHERE order_id=? AND sku=?", picks);
+            }
             status = shortage ? "shortage" : "ready";
         }
-        db.update("UPDATE orders SET status=?, version=version+1 WHERE id=?", status, id);
+        var updated = db.queryForMap("UPDATE orders SET status=?, version=version+1 WHERE id=? RETURNING *", status, id);
         db.update("INSERT INTO request_keys VALUES (?, ?, ?)", request.key(), fingerprint, id);
         audit(actor, load ? "Order loaded" : "Stock picked", "Order #" + id + " is " + status);
-        return order(id, false);
+        updated.put("items", items(id));
+        return updated;
     }
 
     public List<Map<String, Object>> adjustments() {
