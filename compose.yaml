@@ -1,5 +1,8 @@
 name: stockroom
 services:
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
   db:
     image: postgres:17-bookworm
     environment:
@@ -15,11 +18,15 @@ services:
   app:
     build: .
     environment:
+      BOARD_CACHE: "true"
+      SPRING_DATA_REDIS_HOST: redis
       DB_URL: jdbc:postgresql://db:5432/stockroom
       DB_USER: portfolio
       DB_PASSWORD: ${DB_PASSWORD}
       DEMO_PASSWORD: ${DEMO_PASSWORD:?Run python scripts/setup.py first}
     depends_on:
+      redis:
+        condition: service_started
       db:
         condition: service_healthy
     ports: ['127.0.0.1:5401:8080']

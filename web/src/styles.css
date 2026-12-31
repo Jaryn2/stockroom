@@ -98,3 +98,17 @@ td small, .activity small { display: block; color: var(--muted); margin-top: 3px
   .split { grid-template-columns: 1fr; }
   .stats { grid-template-columns: 1fr 1fr; gap: 6px 12px; }
 }
+
+.finder{display:flex;align-items:end;gap:10px;margin:16px 0 4px}
+.finder label{flex:1;min-width:0;margin:0;font-size:14px;line-height:1.45;font-weight:600}
+.finder input{display:block;width:100%;border:1px solid #778781;border-radius:8px;background:transparent;margin:5px 0 0;padding:8px 12px;color:inherit;font-weight:400}
+.finder button,.feed{background:#def4ec;color:#12523d;border:0;border-radius:8px;padding:8px 14px;font-weight:600}
+.finder+small{display:block;color:#4c5e58;margin-bottom:14px}
+body :is(button,input:not([type=checkbox]),select){min-height:44px}
+body :focus-visible{outline:3px solid #006582;outline-offset:3px}
+body .tabs{display:flex;flex-wrap:wrap;overflow:visible;gap:4px 14px}
+.tabs [aria-selected=true]{box-shadow:inset 0 -3px currentColor;font-weight:700}
+body .panel,body .split>*{min-width:0;overflow-wrap:anywhere}
+body .table-wrap{overflow:auto}
+@media(max-width:600px){body input,body textarea,body select{font-size:16px}body .page-heading{flex-wrap:wrap;gap:8px}body .tabs button{padding-inline:5px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

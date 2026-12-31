@@ -33,3 +33,10 @@ INSERT INTO products (sku, name, aisle, on_hand) VALUES
  ('BX-305', 'Trail mix cartons', 'B-02', 8),
  ('BX-408', 'Sparkling water cases', 'C-03', 52)
 ON CONFLICT DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS board_revision (
+ id integer PRIMARY KEY CHECK (id=1),
+ namespace text NOT NULL DEFAULT gen_random_uuid()::text,
+ revision bigint NOT NULL DEFAULT 0
+);
+INSERT INTO board_revision(id) VALUES (1) ON CONFLICT DO NOTHING;

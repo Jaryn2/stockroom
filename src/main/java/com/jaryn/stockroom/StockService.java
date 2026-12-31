@@ -54,6 +54,7 @@ public class StockService {
 
     private void audit(String actor, String action, String detail) {
         db.update("INSERT INTO audit(actor, action, detail) VALUES (?, ?, ?)", actor, action, detail);
+        db.update("UPDATE board_revision SET revision=revision+1 WHERE id=1");
     }
 
     // The key lock also covers two copies of the same request arriving together.

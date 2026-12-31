@@ -14,7 +14,8 @@ import org.springframework.http.ResponseEntity;
 @RequestMapping("/api")
 public class Api {
     private final StockService stock;
-    public Api(StockService stock) { this.stock = stock; }
+    private final BoardUpdates board;
+    public Api(StockService stock, BoardUpdates board) { this.stock = stock; this.board = board; }
     public record Line(@NotBlank @Size(max=40) String sku, @Min(1) @Max(10000) int quantity) {}
     public record CreateOrder(@NotBlank @Size(max=120) String customer, @NotEmpty @Size(max=30) List<@Valid Line> items,
         @NotBlank @Size(max=80) String key) {}
@@ -28,7 +29,7 @@ public class Api {
             "manager", auth != null && auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_MANAGER")));
     }
     @GetMapping("/products") Object products() { return stock.products(); }
-    @GetMapping("/orders") Object orders() { return stock.orders(); }
+    @GetMapping("/orders") Object orders() { return board.orders(stock::orders); }
     @GetMapping("/adjustments") Object adjustments() { return stock.adjustments(); }
     @GetMapping("/audit") Object audit() { return stock.auditLog(); }
     @PostMapping("/orders") Object create(@Valid @RequestBody CreateOrder request, Authentication auth) { return stock.create(request, auth.getName()); }

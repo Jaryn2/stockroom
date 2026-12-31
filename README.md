@@ -21,7 +21,7 @@ docker compose up --build -d
 
 Open http://127.0.0.1:5401. It opens with sample orders and stock. Use **View as** to switch between worker and manager. Your changes stay in your browser.
 
-+To use the Java service and PostgreSQL database, choose **Use the local database**. Sign in as `worker` or `manager` with the `DEMO_PASSWORD` in your `.env` file. The setup script creates random passwords and keeps existing settings when run again.
+To use the Java service and PostgreSQL database, choose **Use the local database**. Sign in as `worker` or `manager` with the `DEMO_PASSWORD` in your `.env` file. The setup script creates random passwords and keeps existing settings when run again.
 
 Four fictional products are added at startup. Create an order to try picking, shortages, and loading.
 
@@ -59,3 +59,11 @@ This is a personal learning project with sample data. The app runs locally; the 
 The accounts are fixed demo roles. There is no registration, barcode hardware, or shipping integration.
 
 LLMs helped with implementation, tests, documentation, and explanations of unfamiliar parts of the stack. The guides are included so I can study the code and explain its decisions. See [verification notes](docs/VERIFICATION.md) for the measured checks and remaining work.
+
+## Two-browser walkthrough
+
+Use the database workspace in two browser profiles. Sign in as a worker in one and a manager in the other. Create an order. The other profile reloads the board after the commit. A refresh message contains no order data. Each profile requests its own authorized snapshot. Disconnect the socket to test the reconnect indicator and the manual refresh button.
+
+The database records a new revision in the same transaction as each audit entry. A scheduled poll coalesces updates every 450 ms while clients are connected. With BOARD_CACHE enabled, Redis stores the shared order list under a revision-specific key for 30 seconds. Set BOARD_CACHE=false to compare uncached reads or stop Redis to try the fallback. The historical two-query benchmark measures fetching the order list without the revision lookup. Direct database edits bypass the revision and can be stale until expiry.
+
+[Deployment and monitoring](DEPLOY.md) · [Try the browser demo](https://jarynweinel.com/projects/stockroom/demo/)
